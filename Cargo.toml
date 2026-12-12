@@ -106,12 +106,13 @@ http-body = "1.0.1"
 http-body-util = "0.1.4"
 percent-encoding = "2.3.2"
 pin-project-lite = "0.2.17"
-futures-util = { version = "0.3.33", default-features = false }
+futures-util = { version = "0.3.33", default-features = false, features = ["std"] }
 socket2 = { version = "0.6.3", features = ["all"] }
 ipnet = "2.12.0"
 lru = "0.19.0"
 btls = "0.5.6"
 btls-sys = "0.5.6"
+foreign-types = "0.5"
 tokio-btls = "0.5.6"
 tokio = { version = "1.52.3", default-features = false, features = ["io-util", "sync"] }
 compio = { version = "0.19.2", features = ["io", "io-compat"], optional = true }
@@ -372,8 +373,8 @@ name = "unix_socket"
 path = "examples/unix_socket.rs"
 
 [patch.crates-io]
-btls = { git = "https://github.com/0x676e67/btls", branch = "main" }
-btls-sys = { git = "https://github.com/0x676e67/btls", branch = "main" }
-tokio-btls = { git = "https://github.com/0x676e67/btls", branch = "main" }
-http2 = { git = "https://github.com/0x676e67/http2", branch = "master" }
-netty = { git = "https://github.com/0x676e67/netty", branch = "main" }
+btls = { git = "https://github.com/Small-Marvel-Labs/btls", branch = "wiremason" }
+btls-sys = { git = "https://github.com/Small-Marvel-Labs/btls", branch = "wiremason" }
+tokio-btls = { git = "https://github.com/Small-Marvel-Labs/btls", branch = "wiremason" }
+http2 = { git = "https://github.com/Small-Marvel-Labs/http2", branch = "wiremason" }
+netty = { git = "https://github.com/Small-Marvel-Labs/netty", branch = "wiremason" }

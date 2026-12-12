@@ -4,7 +4,7 @@ use crate::{
     Error,
     tls::{
         compress::{self, CertificateCompressor},
-        trust::{CertStore, Identity},
+        trust::{AiaCache, CertStore, Identity},
     },
 };
 
@@ -19,6 +19,9 @@ pub trait SslConnectorBuilderExt {
         enabled: bool,
         store: Option<&CertStore>,
     ) -> crate::Result<SslConnectorBuilder>;
+
+    /// Configure the AIA issuer fetching for the given `SslConnectorBuilder`.
+    fn set_aia(self, aia: Option<&AiaCache>) -> SslConnectorBuilder;
 
     /// Configure the certificate compressors for the given `SslConnectorBuilder`.
     fn set_cert_compressors(
@@ -97,6 +100,15 @@ impl SslConnectorBuilderExt for SslConnectorBuilder {
         }
 
         Ok(self)
+    }
+
+    fn set_aia(mut self, aia: Option<&AiaCache>) -> SslConnectorBuilder {
+        if let Some(aia) = aia {
+            let aia = aia.clone();
+            self.set_custom_verify_callback(SslVerifyMode::PEER, move |ssl| aia.verify(ssl));
+        }
+
+        self
     }
 
     fn set_cert_compressors(
