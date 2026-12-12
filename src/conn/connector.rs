@@ -24,6 +24,8 @@ use super::{
     timeout::{Timeout, TimeoutLayer},
     verbose::Verbose,
 };
+#[cfg(feature = "tokio-rt")]
+use crate::tls::conn::Preconnected;
 use crate::{
     dns::DynResolver,
     error::{ProxyConnect, map_timeout_to_connector_error},
@@ -167,27 +169,34 @@ impl ConnectorBuilder {
         self
     }
 
-    /// Build a [`Connector`] with the provided layers.
+    /// Build a [`Connector`] with the provided layers, and the [`TlsConnector`] it opens
+    /// connections with: `tls_connector`, else one built from `tls_options`.
     pub fn build(
         self,
         tls_options: Option<TlsOptions>,
+        tls_connector: Option<TlsConnector>,
         layers: Vec<BoxedConnectorLayer>,
-    ) -> crate::Result<Connector> {
+    ) -> crate::Result<(Connector, TlsConnector)> {
         let timeout = TimeoutLayer::new(self.timer, self.timeout);
+        let tls = match tls_connector {
+            Some(tls) => tls,
+            None => self
+                .builder
+                .build(tls_options.map(Cow::Owned).unwrap_or_default())?,
+        };
         let service = TransportConnector {
             config: self.config,
             #[cfg(feature = "socks")]
             resolver: self.resolver.clone(),
             http: self.http,
-            tls: self
-                .builder
-                .build(tls_options.map(Cow::Owned).unwrap_or_default())?,
+            tls,
             builder: Arc::new(self.builder),
         };
+        let tls = service.tls.clone();
 
         // we have no user-provided layers, only use concrete types
         if layers.is_empty() {
-            return Ok(Either::Left(timeout.layer(service)));
+            return Ok((Either::Left(timeout.layer(service)), tls));
         }
 
         // otherwise we have user provided layers
@@ -215,7 +224,7 @@ impl ConnectorBuilder {
             Unnameable as fn(ConnectionDescriptor) -> Unnameable,
         );
 
-        Ok(Either::Right(service))
+        Ok((Either::Right(service), tls))
     }
 }
 
@@ -435,7 +444,7 @@ impl TransportConnector {
                     return self.tunnel_conn_from_stream(io);
                 }
 
-                *descriptor.uri_mut() = proxy_uri;
+                descriptor.set_uri(proxy_uri);
                 self.connect_auto_proxy(descriptor, proxy)
                     .await
                     .map_err(ProxyConnect)
@@ -478,7 +487,56 @@ impl TransportConnector {
     }
 
     async fn connect_auto(self, req: ConnectionDescriptor) -> Result<Conn, BoxError> {
+        // A TCP connection offered to open over; a retry after it was taken connects anew.
+        #[cfg(feature = "tokio-rt")]
+        let mut offered_tcp = None;
+        #[cfg(feature = "tokio-rt")]
+        match req.preconnected() {
+            Some(Preconnected::Adopt(offer)) => {
+                let mut stream = offer
+                    .take()
+                    .ok_or("the adopted connection was already used")?;
+                let tls = match req.tls_options() {
+                    Some(opts) => self.builder.build(Cow::Borrowed(opts))?,
+                    None => self.tls.clone(),
+                };
+                if !(req.uri().is_https() && tls.opened_for(&stream, &req)?) {
+                    return Err("the adopted connection is not one this request would open".into());
+                }
+                // An HTTP/2 peer speaks first (its SETTINGS), which the connection reads.
+                let h2 = stream.stream.ssl().selected_alpn_protocol() == Some(b"h2");
+                if !h2 && !stream.idle() {
+                    return Err("the adopted connection is closed or has unread data".into());
+                }
+                debug!("adopting a connection: {:?}", req.uri());
+                return Ok(Conn {
+                    stream: self.config.verbose.wrap(TlsConn {
+                        stream: stream.stream,
+                    }),
+                    tls_info: self.config.tls_info,
+                    proxy: None,
+                });
+            }
+            Some(Preconnected::Over(offer)) => offered_tcp = offer.take(),
+            None => {}
+        }
+
         debug!("starting new connection: {:?}", req.uri());
+
+        #[cfg(feature = "tokio-rt")]
+        if let Some(stream) = offered_tcp {
+            debug!(
+                "opening the connection over an offered one: {:?}",
+                req.uri()
+            );
+            let is_https = req.uri().is_https();
+            let mut connector = self.build_https_connector(is_https, &req)?;
+            let io = connector.call(EstablishedConn::new(stream, req)).await?;
+            if is_https && !self.config.nodelay {
+                io.as_ref().set_nodelay(false)?;
+            }
+            return self.tunnel_conn_from_stream(io);
+        }
 
         // Determine if a proxy should be used for this request.
         let intercepted = req

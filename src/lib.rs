@@ -276,7 +276,7 @@ mod error;
 mod group;
 mod into_uri;
 mod proxy;
-mod rt;
+pub mod rt;
 mod sync;
 mod util;
 
@@ -290,18 +290,21 @@ pub mod tls;
 
 #[cfg(feature = "multipart")]
 pub use self::client::multipart;
+#[cfg(feature = "http2")]
+pub use self::group::{Http2OriginEnd, Http2OriginEnds};
 pub use self::{
     client::{
         Client, ClientBuilder,
-        body::Body,
+        body::{Body, ReadAheadOnHttp1},
         emulate::{Emulation, EmulationBuilder, IntoEmulation},
+        layer::client::NoHostOnHttp1,
         request::{Request, RequestBuilder},
         response::Response,
         upgrade::Upgraded,
     },
     error::{Error, Result},
     ext::{ResponseBuilderExt, ResponseExt},
-    group::Group,
+    group::{ConnectionEnd, ConnectionScope, Group, OnOriginEnd, OnQueued, OriginEnd, ScopeEnded},
     into_uri::IntoUri,
     proxy::{NoProxy, Proxy},
 };
@@ -318,13 +321,13 @@ pub mod http2 {
     //! HTTP/2 protocol implementation and utilities.
 
     pub use http2::{
-        ext::{HeadersDependency, HeadersPriority},
+        ext::{HeadersDependency, HeadersPriority, ResponsePosition},
         frame::{
             Priorities, PrioritiesBuilder, Priority, PseudoId, PseudoOrder, Setting, SettingId,
             SettingsOrder, SettingsOrderBuilder, StreamDependency, StreamId,
         },
     };
-    pub use netty::http2::{Http2Options, Http2OptionsBuilder};
+    pub use netty::http2::{Control, Http2Options, Http2OptionsBuilder, LoggedFrame};
 }
 
 pub use http::{Method, StatusCode, Uri, Version};

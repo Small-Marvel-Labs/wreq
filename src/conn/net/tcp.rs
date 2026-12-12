@@ -467,10 +467,11 @@ fn bind_local_address(
     local_addr_ipv6: &Option<Ipv6Addr>,
 ) -> io::Result<()> {
     match (*dst_addr, local_addr_ipv4, local_addr_ipv6) {
-        (SocketAddr::V4(_), Some(addr), _) => {
+        // A loopback destination is reached from loopback, never from the configured address.
+        (SocketAddr::V4(_), Some(addr), _) if !dst_addr.ip().is_loopback() => {
             socket.bind(&SocketAddr::new((*addr).into(), 0).into())?;
         }
-        (SocketAddr::V6(_), _, Some(addr)) => {
+        (SocketAddr::V6(_), _, Some(addr)) if !dst_addr.ip().is_loopback() => {
             socket.bind(&SocketAddr::new((*addr).into(), 0).into())?;
         }
         _ => {

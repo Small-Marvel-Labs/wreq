@@ -126,13 +126,11 @@ pub struct HttpConnector<R, S> {
 /// # Example
 ///
 /// ```
-/// # fn doc(res: http::Response<()>) {
-/// use crate::util::client::connect::HttpInfo;
-///
-/// // res = http::Response
-/// res.extensions().get::<HttpInfo>().map(|info| {
-///     println!("remote addr = {}", info.remote_addr());
-/// });
+/// # fn doc(res: wreq::Response) {
+/// // `Response::remote_addr` reads it from `HttpInfo`
+/// if let Some(addr) = res.remote_addr() {
+///     println!("remote addr = {addr}");
+/// }
 /// # }
 /// ```
 ///
